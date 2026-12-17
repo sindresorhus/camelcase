@@ -1035,6 +1035,16 @@ test('composed and decomposed spellings give equivalent output', () => {
 	assert.equal(mismatches.total, 0, mismatches.report());
 });
 
+for (const form of ['NFC', 'NFD']) {
+	test(`Greek uppercasing removes the accent (${form})`, () => {
+		const options = {locale: 'el'};
+		assert.equal(camelCase('τιμήΈργου'.normalize(form), options).normalize(), 'τιμήΕργου');
+		assert.equal(camelCase('νέα-έκδοση'.normalize(form), options).normalize(), 'νέαΕκδοση');
+		assert.equal(camelCase('2έκδοση'.normalize(form), options), '2Εκδοση');
+		assert.equal(camelCase('έτος'.normalize(form), {...options, pascalCase: true}), 'Ετος');
+	});
+}
+
 test('context sensitive lowercasing and cased characters that are not Uppercase_Letter', () => {
 	// U+03A3 is the only code point in Unicode whose lowercase mapping is context sensitive: at the end of a word it becomes the final sigma. The `capitalizeAfterNumber: false` path lowercases one character at a time and cannot reproduce that, which is a documented limitation in index.js and is not pinned here.
 	assert.equal(camelCase('ΑΣ'), 'ας');

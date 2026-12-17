@@ -13,14 +13,14 @@ const LEADING_PREFIX = /^[$_]*/v;
 // This lets SEPARATORS_AND_IDENTIFIER remove trailing separators (e.g., "test-").
 //
 // A combining mark with no base letter is not an identifier, so `a-́b` comes back unchanged. A mark after a base letter is fine, so decomposed `café-bar` still gives `caféBar`.
-const IDENTIFIER = /(?<identifier>[\p{Alphabetic}\p{Number}_]|$)/v;
+const IDENTIFIER = /(?<identifier>[\p{Alphabetic}\p{Number}_]\p{Mark}*|$)/v;
 
 const LEADING_SEPARATORS = new RegExp(`^${SEPARATOR.source}+`, 'v');
 // Only start at the beginning of a separator run to avoid quadratic rescanning. The match can still backtrack within the run so `_` can be the identifier in `a-_-!`.
 const SEPARATORS_AND_IDENTIFIER = new RegExp(`(?<!${SEPARATOR.source})${SEPARATOR.source}+${IDENTIFIER.source}`, 'gv');
 // Check only the preceding digit so the regex never has to backtrack through a digit run.
-// If a separator follows the letter and its combining marks, keep the token intact.
-const LETTER_AFTER_NUMBER = /(?<=\p{Decimal_Number})\p{Alphabetic}(?!\p{Mark}*[ \-._])/gv;
+// If a separator follows the letter and its combining marks, keep the token intact. Reject a following mark so the match cannot backtrack into the marks.
+const LETTER_AFTER_NUMBER = /(?<=\p{Decimal_Number})\p{Alphabetic}\p{Mark}*(?![\p{Mark} \-._])/gv;
 
 const preserveCamelCase = (string, toLowerCase, toUpperCase, preserveConsecutiveUppercase) => {
 	// Iterate code points with their combining marks, not code units. Letters outside the basic multilingual plane need a surrogate pair, so indexing the string directly would see two meaningless halves per letter.
@@ -218,10 +218,9 @@ export default function camelCase(input, options) {
 		input = processWithCasePreservation(input, toLowerCase, options.preserveConsecutiveUppercase);
 	}
 
-	if (options.pascalCase && input.length > 0) {
-		// Read the first code point, not the first code unit, so astral letters get uppercased.
-		const firstCharacter = String.fromCodePoint(input.codePointAt(0));
-		input = toUpperCase(firstCharacter) + input.slice(firstCharacter.length);
+	if (options.pascalCase) {
+		// Uppercase the first code point with its combining marks, including when the letter is astral.
+		input = input.replace(/^.\p{Mark}*/sv, character => toUpperCase(character));
 	}
 
 	return leadingPrefix + postProcess(input, toUpperCase, options);
