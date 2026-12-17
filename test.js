@@ -600,6 +600,20 @@ test('edge cases: uppercase transitions', () => {
 	assert.equal(camelCase('A', {preserveConsecutiveUppercase: true}), 'a');
 });
 
+test('a capital after a letter from a script without case starts a new word', () => {
+	assert.equal(camelCase('用户Id'), '用户Id');
+	assert.equal(camelCase('用户ID'), '用户Id');
+	assert.equal(camelCase('foo中文Bar'), 'foo中文Bar');
+	assert.equal(camelCase('אבBar'), 'אבBar');
+
+	// The output of a separated input does not change when it is converted again.
+	assert.equal(camelCase('用户-id'), '用户Id');
+
+	// Digits and symbols are not letters, so they do not count.
+	assert.equal(camelCase('foo2Bar', {capitalizeAfterNumber: false}), 'foo2Bar');
+	assert.equal(camelCase('foo!Bar'), 'foo!bar');
+});
+
 test('edge cases: extreme inputs', () => {
 	// Very long separator sequences
 	const longPrefix = '_'.repeat(50);

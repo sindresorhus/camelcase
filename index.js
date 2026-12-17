@@ -59,9 +59,10 @@ const preserveCamelCase = (string, toLowerCase, toUpperCase, preserveConsecutive
 			isLastCharUpper = false;
 			isLastCharLower = true;
 		} else {
+			// Letters from scripts without case, like Chinese, count as lowercase, so `用户Id` has a word boundary before `I`.
 			isLastCharLower
 				= toLowerCase(character) === character
-					&& toUpperCase(character) !== character;
+					&& ALPHABETIC.test(character);
 			isLastLastCharUpper = isLastCharUpper;
 			isLastCharUpper
 				= toUpperCase(character) === character
