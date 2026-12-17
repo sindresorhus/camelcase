@@ -329,6 +329,9 @@ test('camelCase with capitalizeAfterNumber option', () => {
 	assert.equal(camelCase('Hello1World', {pascalCase: true, capitalizeAfterNumber: false}), 'Hello1World'); // Preserves uppercase W
 	assert.equal(camelCase('turn_on_2sv', {pascalCase: true}), 'TurnOn2Sv');
 	assert.equal(camelCase('turn_on_2sv', {pascalCase: true, capitalizeAfterNumber: false}), 'TurnOn2sv');
+
+	// An explicit `undefined` means the default.
+	assert.equal(camelCase('foo2bar', {capitalizeAfterNumber: undefined}), 'foo2Bar');
 });
 
 test('capitalizeAfterNumber edge cases', () => {

@@ -150,8 +150,8 @@ export default function camelCase(input, options) {
 	options = {
 		pascalCase: false,
 		preserveConsecutiveUppercase: false,
-		capitalizeAfterNumber: true,
 		...options,
+		capitalizeAfterNumber: options?.capitalizeAfterNumber ?? true,
 	};
 
 	if (Array.isArray(input)) {
