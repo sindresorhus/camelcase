@@ -6,7 +6,7 @@ const DIGIT = /\p{Decimal_Number}/v;
 // A combining mark belongs to the character before it, so decomposed letters behave like composed ones. A mark at the start of the string stands alone.
 const CHARACTER_BOUNDARY = /(?!\p{Mark})/v;
 const LEADING_CAPITAL = /^\p{Uppercase_Letter}(?!\p{Mark}*\p{Uppercase_Letter})\p{Mark}*/v;
-const SEPARATORS = /[ \-._]+/v;
+const SEPARATOR = /[ \-._]/v;
 const LEADING_PREFIX = /^[$_]*/v;
 
 // The |$ alternative allows matching at end-of-string, capturing empty string
@@ -15,10 +15,9 @@ const LEADING_PREFIX = /^[$_]*/v;
 // A combining mark with no base letter is not an identifier, so `a-́b` comes back unchanged. A mark after a base letter is fine, so decomposed `café-bar` still gives `caféBar`.
 const IDENTIFIER = /(?<identifier>[\p{Alphabetic}\p{Number}_]|$)/v;
 
-const LEADING_SEPARATORS = new RegExp('^' + SEPARATORS.source, 'v');
-// A long separator run followed by a rejecting character backtracks quadratically (see the input length note in the readme). An atomic run would change the result for inputs like `a-_-!`, where the trailing `_` is the identifier.
-// eslint-disable-next-line regexp/no-super-linear-move
-const SEPARATORS_AND_IDENTIFIER = new RegExp(SEPARATORS.source + IDENTIFIER.source, 'gv');
+const LEADING_SEPARATORS = new RegExp(`^${SEPARATOR.source}+`, 'v');
+// Only start at the beginning of a separator run to avoid quadratic rescanning. The match can still backtrack within the run so `_` can be the identifier in `a-_-!`.
+const SEPARATORS_AND_IDENTIFIER = new RegExp(`(?<!${SEPARATOR.source})${SEPARATOR.source}+${IDENTIFIER.source}`, 'gv');
 // Check only the preceding digit so the regex never has to backtrack through a digit run.
 // If a separator follows the letter and its combining marks, keep the token intact.
 const LETTER_AFTER_NUMBER = /(?<=\p{Decimal_Number})\p{Alphabetic}(?!\p{Mark}*[ \-._])/gv;
@@ -34,9 +33,9 @@ const preserveCamelCase = (string, toLowerCase, toUpperCase, preserveConsecutive
 	for (let index = 0; index < characters.length; index++) {
 		const character = characters[index];
 
-		// Was the character 3 positions back inserted as a separator?
-		// Prevents excessive separators by checking if we recently inserted one
-		// index - 3 accounts for: current character, inserted separator, previous character
+		// A hyphen before the two capitals keeps them together (`userIDs` → `userIds`), whether inserted here or present in the input.
+		// Keep this check specific to hyphens for compatibility. Using `SEPARATOR` would change `enable_OAuth` from `enableOAuth` to `enableOauth`.
+		// At the lowercase letter in `-IDs`, the hyphen is 3 positions back.
 		// Default true for early positions activates the preserveConsecutiveUppercase guard
 		isLastLastCharPreserved = index > 2 ? characters[index - 3] === '-' : true;
 
@@ -103,7 +102,7 @@ const processWithCasePreservation = (input, toLowerCase, shouldPreserveConsecuti
 			// Number - keep as-is and track it
 			result += character;
 			wasNumberBefore = true;
-		} else if (SEPARATORS.test(character)) {
+		} else if (SEPARATOR.test(character)) {
 			// Separator - keep as-is, and end any digit run, so the next letter is lowercased like any other.
 			result += character;
 			wasNumberBefore = false;
@@ -185,7 +184,7 @@ export default function camelCase(input, options) {
 		: string => string.toLocaleUpperCase(options.locale);
 
 	if (input.length === 1) {
-		if (SEPARATORS.test(input)) {
+		if (SEPARATOR.test(input)) {
 			return leadingPrefix;
 		}
 
