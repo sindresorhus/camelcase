@@ -975,6 +975,49 @@ test('combining marks are kept and do not disturb the word boundaries of their b
 	assert.equal(dropped.total, 0, dropped.report());
 });
 
+test('composed and decomposed spellings give equivalent output', () => {
+	assert.equal(camelCase('caf\u{E9}Bar'), 'caf\u{E9}Bar');
+	assert.equal(camelCase('cafe\u{301}Bar'), 'cafe\u{301}Bar');
+
+	// More than one mark on the same letter.
+	assert.equal(camelCase('cafe\u{323}\u{301}Bar'), 'cafe\u{323}\u{301}Bar');
+
+	const turkishOptions = {locale: 'tr', preserveConsecutiveUppercase: true};
+	assert.equal(camelCase('İstanbul', turkishOptions), 'istanbul');
+	assert.equal(camelCase('I\u{307}stanbul', turkishOptions), 'istanbul');
+	assert.equal(camelCase('I\u{307}stanbul', {...turkishOptions, capitalizeAfterNumber: false}), 'istanbul');
+
+	const inputs = [
+		'fooÉ',
+		'fooÉbar',
+		'FOOÉBar',
+		'FOOBÉar',
+		'ÉBar',
+		'ÉBAR',
+		'BÉ',
+		'École',
+		'foo-ÉBAR',
+		'foo2éBar',
+		'foo2é-bar',
+		'foo2É',
+		'1é',
+	];
+
+	const mismatches = collectMismatches(20);
+	for (const options of booleanOptionSets) {
+		for (const input of inputs) {
+			const composed = camelCase(input.normalize('NFC'), options);
+			const decomposed = camelCase(input.normalize('NFD'), options);
+			mismatches.record(
+				decomposed.normalize('NFC') === composed,
+				() => `${input} ${JSON.stringify(options)}: composed gives ${composed}, decomposed gives ${decomposed}`,
+			);
+		}
+	}
+
+	assert.equal(mismatches.total, 0, mismatches.report());
+});
+
 test('context sensitive lowercasing and cased characters that are not Uppercase_Letter', () => {
 	// U+03A3 is the only code point in Unicode whose lowercase mapping is context sensitive: at the end of a word it becomes the final sigma. The `capitalizeAfterNumber: false` path lowercases one character at a time and cannot reproduce that, which is a documented limitation in index.js and is not pinned here.
 	assert.equal(camelCase('ΑΣ'), 'ας');

@@ -3,12 +3,14 @@ const LOWERCASE = /\p{Lowercase_Letter}/v;
 const ALPHABETIC = /\p{Alphabetic}/v;
 // A decimal digit in any script, not only ASCII like `\d`. Other \p{Number} characters, such as superscripts and Roman numerals, are not digit runs.
 const DIGIT = /\p{Decimal_Number}/v;
-const LEADING_CAPITAL = /^\p{Uppercase_Letter}(?!\p{Uppercase_Letter})/v;
+// A combining mark belongs to the character before it, so decomposed letters behave like composed ones. A mark at the start of the string stands alone.
+const CHARACTER_BOUNDARY = /(?!\p{Mark})/v;
+const LEADING_CAPITAL = /^\p{Uppercase_Letter}(?!\p{Mark}*\p{Uppercase_Letter})\p{Mark}*/v;
 const SEPARATORS = /[ \-._]+/v;
 const LEADING_PREFIX = /^[$_]*/v;
 
 // The |$ alternative allows matching at end-of-string, capturing empty string
-// This enables NUMBERS_AND_IDENTIFIER to match digits at string end (e.g., "test123")
+// This lets SEPARATORS_AND_IDENTIFIER remove trailing separators (e.g., "test-").
 //
 // A combining mark with no base letter is not an identifier, so `a-́b` comes back unchanged. A mark after a base letter is fine, so decomposed `café-bar` still gives `caféBar`.
 const IDENTIFIER = /(?<identifier>[\p{Alphabetic}\p{Number}_]|$)/v;
@@ -17,13 +19,13 @@ const LEADING_SEPARATORS = new RegExp('^' + SEPARATORS.source, 'v');
 // A long separator run followed by a rejecting character backtracks quadratically (see the input length note in the readme). An atomic run would change the result for inputs like `a-_-!`, where the trailing `_` is the identifier.
 // eslint-disable-next-line regexp/no-super-linear-move
 const SEPARATORS_AND_IDENTIFIER = new RegExp(SEPARATORS.source + IDENTIFIER.source, 'gv');
-// False positive: `\p{Decimal_Number}` is a subset of the identifier class, so a rejecting suffix costs one backtrack, not one per digit. A run of millions of non-ASCII digits can overflow V8's regex stack and throw a RangeError (see the input length note in the readme).
-// eslint-disable-next-line regexp/no-super-linear-move
-const NUMBERS_AND_IDENTIFIER = new RegExp(String.raw`\p{Decimal_Number}+` + IDENTIFIER.source, 'gv');
+// Check only the preceding digit so the regex never has to backtrack through a digit run.
+// If a separator follows the letter and its combining marks, keep the token intact.
+const LETTER_AFTER_NUMBER = /(?<=\p{Decimal_Number})\p{Alphabetic}(?!\p{Mark}*[ \-._])/gv;
 
 const preserveCamelCase = (string, toLowerCase, toUpperCase, preserveConsecutiveUppercase) => {
-	// Iterate code points, not code units. Letters outside the basic multilingual plane need a surrogate pair, so indexing the string directly would see two meaningless halves per letter.
-	const characters = [...string];
+	// Iterate code points with their combining marks, not code units. Letters outside the basic multilingual plane need a surrogate pair, so indexing the string directly would see two meaningless halves per letter.
+	const characters = string.split(CHARACTER_BOUNDARY);
 	let isLastCharLower = false;
 	let isLastCharUpper = false;
 	let isLastLastCharUpper = false;
@@ -77,8 +79,8 @@ const processWithCasePreservation = (input, toLowerCase, shouldPreserveConsecuti
 	let result = '';
 	let wasNumberBefore = false;
 
-	// Iterate code points, not code units (see preserveCamelCase)
-	const characters = [...input];
+	// Iterate code points with their combining marks, not code units (see preserveCamelCase)
+	const characters = input.split(CHARACTER_BOUNDARY);
 
 	for (let index = 0; index < characters.length; index++) {
 		const character = characters[index];
@@ -117,31 +119,21 @@ const processWithCasePreservation = (input, toLowerCase, shouldPreserveConsecuti
 /*
 Core post-processing:
 - Collapses separators and uppercases the following identifier character.
-- Optionally uppercases the identifier following a numeric sequence.
+- Optionally uppercases the letter following a numeric sequence.
 
 Two-pass strategy prevents conflicts:
-1. NUMBERS_AND_IDENTIFIER: handles digit-to-letter transitions
+1. LETTER_AFTER_NUMBER: handles digit-to-letter transitions
 2. SEPARATORS_AND_IDENTIFIER: handles separator-to-identifier transitions
 
 Example: "b2b_registration" with capitalizeAfterNumber: true
-- Pass 1: "2b" matches, next char is "_" (separator), so don't capitalize → "b2b_registration"
+- Pass 1: "2b" is followed by "_" (separator), so don't capitalize → "b2b_registration"
 - Pass 2: "_r" matches, replace with "R" → "b2bRegistration"
 */
 const postProcess = (input, toUpperCase, {capitalizeAfterNumber}) => {
 	// When `capitalizeAfterNumber` is false, numbers do not create a word boundary, so pass 1 is skipped entirely.
+	// Only the letter matches, so the digits stay unchanged.
 	const withNumbers = capitalizeAfterNumber
-		? input.replaceAll(NUMBERS_AND_IDENTIFIER, (match, identifier, offset, string) => {
-			const nextCharacter = string.charAt(offset + match.length);
-
-			// If the numeric+identifier run is immediately followed by a separator,
-			// treat it as a continued token and do not force a new word.
-			if (SEPARATORS.test(nextCharacter)) {
-				return match;
-			}
-
-			// Only uppercase the identifier part (not the digits) for efficiency
-			return identifier ? match.slice(0, -identifier.length) + toUpperCase(identifier) : match;
-		})
+		? input.replaceAll(LETTER_AFTER_NUMBER, letter => toUpperCase(letter))
 		: input;
 
 	return withNumbers.replaceAll(
